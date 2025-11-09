@@ -1,0 +1,208 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  USER
+  VENDOR
+}
+
+enum OnboardingStatus {
+  PENDING
+  IN_PROGRESS
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+enum DocumentType {
+  IDENTIFICATION
+  BUSINESS_LICENSE
+  TAX_DOCUMENT
+  CONTRACT
+  INSURANCE
+  OTHER
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  APPROVAL_REQUIRED
+  APPROVAL_GRANTED
+  APPROVAL_REJECTED
+  REMINDER
+  SYSTEM
+}
+
+model User {
+  id         String    @id @default(uuid())
+  email      String    @unique
+  password   String
+  firstName  String
+  lastName   String
+  role       Role      @default(USER)
+  mfaEnabled Boolean   @default(false)
+  mfaSecret  String?
+  isActive   Boolean   @default(true)
+  lastLogin  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  // Relations
+  createdOnboardings Onboarding[]   @relation("CreatedBy")
+  assignedTasks      Task[]
+  approvals          Approval[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model Vendor {
+  id           String           @id @default(uuid())
+  name         String
+  email        String           @unique
+  phone        String?
+  address      String?
+  taxId        String?
+  businessType String?
+  riskScore    Float            @default(0.0)
+  status       OnboardingStatus @default(PENDING)
+  metadata     Json?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  // Relations
+  onboardings Onboarding[]
+  documents   Document[]
+
+  @@map("vendors")
+}
+
+model Onboarding {
+  id           String           @id @default(uuid())
+  vendorId     String
+  vendor       Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  createdById  String
+  createdBy    User             @relation("CreatedBy", fields: [createdById], references: [id])
+  status       OnboardingStatus @default(PENDING)
+  progress     Int              @default(0) // 0-100
+  workflowStep String?
+  metadata     Json?
+  completedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  // Relations
+  tasks     Task[]
+  documents Document[]
+  approvals Approval[]
+
+  @@map("onboardings")
+}
+
+model Task {
+  id           String     @id @default(uuid())
+  onboardingId String
+  onboarding   Onboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+  assignedToId String
+  assignedTo   User       @relation(fields: [assignedToId], references: [id])
+  title        String
+  description  String?
+  status       TaskStatus @default(PENDING)
+  dueDate      DateTime?
+  completedAt  DateTime?
+  metadata     Json?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("tasks")
+}
+
+model Document {
+  id           String       @id @default(uuid())
+  onboardingId String
+  onboarding   Onboarding   @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+  vendorId     String?
+  vendor       Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  fileName     String
+  filePath     String
+  fileSize     Int
+  mimeType     String
+  ocrData      Json?
+  verified     Boolean      @default(false)
+  verifiedBy   String?
+  verifiedAt   DateTime?
+  metadata     Json?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@map("documents")
+}
+
+model Approval {
+  id           String     @id @default(uuid())
+  onboardingId String
+  onboarding   Onboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+  approverId   String
+  approver     User       @relation(fields: [approverId], references: [id])
+  status       String     @default("PENDING") // PENDING, APPROVED, REJECTED
+  comment      String?
+  metadata     Json?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("approvals")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  read      Boolean          @default(false)
+  link      String?
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  changes    Json?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
