@@ -47,7 +47,7 @@ docker/docker-compose.yml
 
 Empty folders include .gitkeep to maintain structure.
 
-⚡ How to Run Locally
+How to Run Locally
 1. Clone the repo
 git clone https://github.com/ishakumbam/client-vendor-management.git
 cd client-vendor-management
